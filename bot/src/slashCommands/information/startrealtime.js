@@ -26,7 +26,7 @@ let order = require("../../Schema/orderproduct.js");
 let { getEffectiveWLPrice } = require("../../utils/gtidPrice.js");
 const { COLOR } = require("../../config/configemoji.json");
 const { collection, models, buttons, menuId, menuActions, qrisBuyPrefix, qrisSelectId, emojiFields,
-    resolveStorefrontEmojis, storefrontModel, storefrontBannerUrl, componentEmoji, validQrisPrice } = require("../../config/storefront");
+    resolveStorefrontEmojis, storefrontModel, storefrontBannerUrl, catalogBannerUrl, componentEmoji, validQrisPrice } = require("../../config/storefront");
 
 const jobs = new Map();
 const validDelay = delay => Number.isFinite(delay) && delay >= 1 && delay <= 86400;
@@ -235,7 +235,7 @@ async function publishQrisCatalog(message, target, maintenance, emojis, bannerUr
             })));
         const position = pages > 1 ? `\n-# Halaman ${index + 1}/${pages}` : "";
         const container = productCards({ title: escapeMarkdown(catalogTitle(kategori)), header: rateText(rates, emojis) + position,
-            footer, products, maintenance, emojis, bannerUrl });
+            footer, products, maintenance, emojis, bannerUrl: index === 0 ? catalogBannerUrl(message, bannerUrl) : bannerUrl });
         if (index === 0) {
             await editModernCatalog(message, container);
             continue;
@@ -431,7 +431,7 @@ ${emojis.cart} Click The **Dropdown Menu** Below To Buy An Item`;
         .setTitle(`${emojis.crown} ${titleText} ${emojis.crown}`)
         .setDescription(description)
         .setColor(COLOR)
-        .setImage(bannerUrl)
+        .setImage(catalogBannerUrl(message, bannerUrl))
         .setTimestamp();
 
     if (compact || model === models.model2) {

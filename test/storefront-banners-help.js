@@ -20,11 +20,15 @@ async function run() {
         } } };
         return nativeRequire(id);
     } });
-    const { notificationBannerUrl, storefrontBannerUrl } = module.exports;
+    const { notificationBannerUrl, storefrontBannerUrl, catalogBannerUrl } = module.exports;
     assert.equal(await notificationBannerUrl(guildA), "https://example.com/a.gif?gevra_banner=1");
     assert.equal(await notificationBannerUrl(guildB), "https://example.com/b.gif?gevra_banner=2");
     const attachment = "https://cdn.discordapp.com/attachments/100/200/banner.gif?ex=ffff&is=abcd&hm=signed";
     assert.equal(storefrontBannerUrl({ bannerUrl: attachment, bannerVersion: 4 }), attachment, "custom Discord attachment signatures must stay intact");
+    const message = { attachments: new Map([["200", { url: attachment, name: "banner.gif" }]]) };
+    assert.equal(catalogBannerUrl(message, attachment.replace("ex=ffff", "ex=bbbb")), "attachment://banner.gif", "a file used inside the embed must not also appear above it");
+    assert.equal(catalogBannerUrl({ attachments: new Map() }, attachment), attachment, "other store messages use the hosted file URL");
+    assert.equal(catalogBannerUrl(message, "https://example.com/banner.gif"), "https://example.com/banner.gif");
     rows.get(guildA).bannerVersion = 3;
     assert.equal(await notificationBannerUrl(guildA), "https://example.com/a.gif?gevra_banner=3", "saved banner updates without a restart");
     rows.delete(guildA);

@@ -52,6 +52,22 @@ async function notificationBannerUrl(guildId) {
         return storefrontBannerUrl(storefront, fallback);
     } catch { return discordBannerUrl(fallback); }
 }
+
+function catalogBannerUrl(message, url) {
+    try {
+        const source = new URL(url);
+        if (!["cdn.discordapp.com", "media.discordapp.net"].includes(source.hostname)) return url;
+        for (const attachment of message?.attachments?.values?.() || []) {
+            const asset = new URL(attachment.url);
+            const name = attachment.name || attachment.filename;
+            if (source.pathname === asset.pathname && /^[A-Za-z0-9_.-]+$/.test(name || "")) {
+                // Refer to this message's file so Discord hides its standalone preview.
+                return `attachment://${name}`;
+            }
+        }
+    } catch { /* External banners keep their original URL. */ }
+    return url;
+}
 const modelEmojiFields = {
     [models.classic]: { values: "classicEmojis", source: "classicEmojiSourceGuildId" },
     [models.model1]: { values: "emojis", source: "emojiSourceGuildId" },
@@ -175,4 +191,4 @@ function componentEmoji(value) {
 
 module.exports = { collection, models, buttons, menuId, menuActions, qrisBuyPrefix, qrisSelectId, qrisPagePrefix, storefrontAction, rupiahCredit, emojiDefaults, emojiDefaultsFor, storefrontModel, storefrontBannerUrl, emojiFields,
     customEmojiId, resolveEmojis, resolveStorefrontEmojis, restockDefaultsFor, resolveRestockEmojis,
-    preorderEmojiDefaults, resolvePreorderEmojis, interactionEmojis, componentEmoji, notificationBannerUrl, qrisPriceMin, qrisPriceMax, validQrisPrice };
+    preorderEmojiDefaults, resolvePreorderEmojis, interactionEmojis, componentEmoji, notificationBannerUrl, catalogBannerUrl, qrisPriceMin, qrisPriceMax, validQrisPrice };

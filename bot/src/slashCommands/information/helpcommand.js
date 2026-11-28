@@ -1,102 +1,38 @@
-const {
-    EmbedBuilder,
-    Client,
-    CommandInteraction,
-    ChannelType,
-    AttachmentBuilder,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    ApplicationCommandOptionType,
-} = require("discord.js");
-const { Owner, Admin } = require("../../config/config.json");
-const chanol = require("../../Schema/SettingChannel");
-const {
-    Warning,
-    ARROW,
-    COLOR,
-    CROWN,
-    imageUrl
-} = require("../../config/configemoji.json");
+const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
+const mongoose = require("mongoose");
+const { Owner, Admin = [] } = require("../../config/config.json");
+const { COLOR } = require("../../config/configemoji.json");
+const { collection, storefrontModel, notificationBannerUrl } = require("../../config/storefront");
+const { helpContent } = require("../../utils/helpGuide");
+
 module.exports = {
-    name: 'help',
-    description: "help commands",
+    name: "help",
+    description: "Panduan belanja dan daftar perintah sesuai aksesmu.",
     accessableby: "everyone",
-    /** 
-     * @param {Client} client 
-     * @param {CommandInteraction} interaction
-     * @param {String[]} args 
-     */
-    run: async (client, interaction, args) => {
+    run: async (client, interaction) => {
+        await interaction.deferReply({ ephemeral: true });
         try {
-            let channelstock = await chanol
-                .findOne({})
-                .then((d) => {
-                    return d?.ChannelStock;
-                })
-                .catch(console.error);
-
-            if (!channelstock) return interaction.reply({
-                content:"/setchannel first before use this commands!",
-                ephemeral: true
+            const db = mongoose.connection;
+            const [storefront, catalog, preorder] = await Promise.all([
+                db.collection(collection).findOne({ _id: interaction.guildId }),
+                db.collection("realtimechannels").findOne({ kategori: "ALL", messageId: { $type: "string" } })
+                    .then(row => row || db.collection("realtimechannels").findOne({ messageId: { $type: "string" } })),
+                db.collection("preordersettings").findOne({ guildId: interaction.guildId }),
+            ]);
+            const guide = helpContent(client.slash.values(), {
+                model: storefrontModel(storefront), channelId: catalog?.channelId,
+                owner: interaction.user.id === Owner, admin: Admin.includes(interaction.user.id),
+                preorderStaff: !!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+                    || !!(preorder?.staffRoleId && interaction.member?.roles?.cache.has(preorder.staffRoleId)),
             });
-
-            const publicCmds = [];
-            const adminCmds = [];
-
-            client.slash.forEach((command) => {
-                const cmdString = `**/${command.name}**\n${ARROW} ${command.description}`;
-                const cmdStrings = `**/${command.name}**\n${ARROW} ${command.description}`;
-                if (command.accessableby === "everyone") {
-                    publicCmds.push(cmdString);
-                } else if (command.accessableby === "admin") {
-                    adminCmds.push(cmdStrings);
-                }
-            });
-
-            const publicCmdList = publicCmds.join("\n");
-            const adminCmdList = adminCmds.join("\n");
-            let text;
-
-            if (
-                !interaction.user.bot &&
-                !Admin.includes(interaction.user.id) &&
-                interaction.user.id !== Owner
-            ) {
-                text = 
-                    `${CROWN} **Available Slash Commands** ${CROWN}\n\n` + 
-                    publicCmdList +
-                    `\n\n${Warning} **HOW TO BUY** ${Warning}\n` +
-                    `${ARROW} Just Go Here: <#${channelstock}>\n` +
-                    `- Click Button **Set GrowID**\n` +
-                    `- Make Sure Click Button **Balance** To Check Your GrowID\n` +
-                    `- Click Button **Deposit** To See World Deposit\n` +
-                    `- Click Button **Buy** For Buying The Items`;
-            } else {
-                text =
-                    `${CROWN} **Available Slash Commands** ${CROWN}\n\n` +
-                    adminCmdList +
-                    "\n" +
-                    publicCmdList;
-            }
-
-            const help = new EmbedBuilder()
-                .setDescription(text)
-                .setFooter({
-                    text: `Use /help for Commands`,
-                    iconURL: interaction.user.displayAvatarURL({ dynamic: true }),
-                })
-                .setColor(COLOR)
-                .setTimestamp()
-                .setImage(imageUrl);
-
-            await interaction.reply({
-                embeds: [help],
-                ephemeral: true
-            });
-
+            const embed = new EmbedBuilder().setTitle(guide.title).setDescription(guide.description)
+                .addFields(...guide.fields).setColor(COLOR).setTimestamp()
+                .setFooter({ text: "Hanya perintah sesuai akses akunmu yang ditampilkan." })
+                .setImage(await notificationBannerUrl(interaction.guildId));
+            await interaction.editReply({ embeds: [embed] });
         } catch (error) {
-            console.error(error);
+            console.error("[HELP]", error.code || error.name);
+            await interaction.editReply({ content: "Panduan belum bisa dimuat. Coba lagi sebentar atau hubungi admin toko." });
         }
-    }
-}
+    },
+};

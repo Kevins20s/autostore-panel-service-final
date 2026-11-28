@@ -10,7 +10,8 @@ const {
     ApplicationCommandOptionType,
 } = require("discord.js");
 let Bal = require("../../Schema/balance.js");
-const { imageUrl, COLOR, WL } = require("../../config/configemoji.json");
+const { COLOR, WL } = require("../../config/configemoji.json");
+const { notificationBannerUrl } = require("../../config/storefront");
 module.exports = {
     name: 'leaderboard',
     description: "Leaders Top 5 Rich In The Store",
@@ -35,7 +36,7 @@ module.exports = {
             .setTitle("Leaderboard Top 5 Player")
             .setDescription(`${Data}`)
             .setTimestamp()
-            .setImage(imageUrl)
+            .setImage(await notificationBannerUrl(interaction.guildId))
             .setColor(COLOR);
         
         await interaction.reply({

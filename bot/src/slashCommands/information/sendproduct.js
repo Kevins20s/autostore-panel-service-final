@@ -5,7 +5,8 @@ const {
     ApplicationCommandOptionType,
 } = require("discord.js");
 let { Owner, serverId } = require("../../config/config.json");
-let { Warning, WL, ARROW, Loading, Benar, imageUrl, COLOR } = require("../../config/configemoji.json");
+let { Warning, WL, ARROW, Loading, Benar, COLOR } = require("../../config/configemoji.json");
+const { notificationBannerUrl } = require("../../config/storefront");
 let shop = require("../../Schema/shop.js");
 let list = require("../../Schema/list.js");
 let Price = require("../../Schema/priceproduct.js");
@@ -226,7 +227,7 @@ module.exports = {
                 .setDescription(`${ARROW} Sender: **<@${usertosender}>**\n${ARROW} Buyer: **<@${user.id}>**\n${ARROW} Product: **${itemName}**\n${ARROW} Jumlah: **${howmuch}**\n\n**Thanks You For Purchasing Our Product** ${Benar}`)
                 .setColor(COLOR)
                 .setTimestamp()
-                .setImage(imageUrl);
+                .setImage(await notificationBannerUrl(interaction.guildId));
 
             let ch = interaction.guild.channels.cache.get(chaneltesti);
             await ch.send({ embeds: [testi]})

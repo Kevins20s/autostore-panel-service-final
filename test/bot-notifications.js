@@ -25,7 +25,8 @@ function load(file, imports, extra = {}) {
 (async () => {
     let balance = 30, stock = true, sold = 0, orderCount = 0, testimonial;
     const emoji = { WL: "WL", ARROW: ">", Benar: "OK", CROWN: "*", Dolar: "$", BALANCE: "BAL", Buy: "BUY", Warning: "!", COLOR: 1, imageUrl: "https://example.com/image.png" };
-    const storefront = { rupiahCredit: "idr", models: { model1: "model1", classic: "classic" }, componentEmoji: value => ({ name: value }),
+    const customBanner = "https://example.com/buyer-banner.gif?gevra_banner=1";
+    const storefront = { notificationBannerUrl: async () => customBanner, rupiahCredit: "idr", models: { model1: "model1", classic: "classic" }, componentEmoji: value => ({ name: value }),
         interactionEmojis: async () => ({ wl: emoji.WL, arrow: emoji.ARROW, success: emoji.Benar, crown: emoji.CROWN, price: emoji.Dolar,
             balanceMark: emoji.BALANCE, sold: emoji.Buy, warning: emoji.Warning, paymentCancelButton: "❌", paymentLog: "📥", paymentPending: "⏳" }) };
     const product = { _id: "p", code: "TEST", name: "Test Product", type: "yes" };
@@ -63,7 +64,30 @@ function load(file, imports, extra = {}) {
     assert.match(reply.embeds[0].data.title, /Purchase Details/);
     assert.equal(testimonial.embeds[0].data.description,
         "> Buyer: **<@buyer>**\n> Product: **Test Product**\n> Quantity: **1**\n> Total Price: **10.0** WL\n\n**Thanks For Purchasing Our Product** OK");
+    assert.equal(testimonial.embeds[0].data.image, customBanner);
     console.log("PASS original testimonial and receipt embeds, private DM fallback, single debit on logging failure");
+
+    let manualTestimonial;
+    const manual = load("bot/src/slashCommands/information/sendproduct.js", {
+        "discord.js": { EmbedBuilder: Embed, ApplicationCommandOptionType: {} },
+        "../../config/config.json": { Owner: "owner" },
+        "../../config/configemoji.json": emoji,
+        "../../config/storefront": storefront,
+        "../../Schema/shop.js": { find: async () => [{ data: "SECRET" }], findOne: async () => ({ data: "SECRET" }) },
+        "../../Schema/list.js": { findOne: async () => ({ ...product, type: "script" }) },
+        "../../Schema/priceproduct.js": { findOne: async () => ({ price: 10 }) },
+        "../../Schema/orderproduct.js": { findOneAndUpdate: async () => ({ Order: 3 }) },
+        "../../Schema/SettingChannel.js": { findOne: async () => ({ ChanelTesti: "channel" }) },
+    });
+    await manual.run({ users: { fetch: async () => ({ send: async () => {} }) }, user: { displayAvatarURL: () => "https://example.com/avatar.png" } }, {
+        guildId: "100000000000000001", user: { id: "admin", username: "Admin" },
+        options: { getString: () => "TEST", getNumber: () => 1, getUser: () => ({ id: "buyer", username: "Buyer" }) },
+        guild: { members: { cache: new Map([["buyer", { roles: { cache: { some: () => true } } }]]) },
+            channels: { cache: new Map([["channel", { send: async payload => { manualTestimonial = payload; } }]]) } },
+        reply: async () => {}, followUp: async payload => { assert.notEqual(payload.content, "ADA ERROR!"); },
+    });
+    assert.equal(manualTestimonial.embeds[0].data.image, customBanner);
+    console.log("PASS /send testimony uses the same buyer banner as automatic purchases");
 
     const tx = { _id: "t", orderId: "DP-TEST", panelManaged: true, grossAmount: 1000, wlAmount: 114, status: "pending", logMessageId: "m", logChannelId: "c", notificationPending: false };
     let notifications = 0, updates = 0, paid = false;

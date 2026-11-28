@@ -3,7 +3,7 @@
 const { getDb, COL } = require("./shopdb");
 const { hostedDbName } = require("./shared-tenants");
 const { WalletError } = require("./walletdb");
-const { models, collection, qrisPriceMax, validQrisPrice } = require("../bot/src/config/storefront");
+const { models, collection, qrisPriceMax, validQrisPrice, storefrontBannerUrl } = require("../bot/src/config/storefront");
 
 const codePattern = /^[A-Za-z0-9_-]{1,32}$/;
 const buyerPattern = /^\d{17,20}$/;
@@ -145,11 +145,13 @@ function createProductQris({ mongoUrl, botToken, openDb = getDb, discordFetch = 
             if (!buyerPattern.test(channelId)) return;
             const channel = await discord("/channels/" + channelId);
             if (!channel.ok || (await channel.json()).guild_id !== guildId) return;
+            const storefront = await db.collection(collection).findOne({ _id: guildId });
             const response = await discord("/channels/" + channelId + "/messages", {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     embeds: [{ title: "#Order Number: " + order.orderNumber, description:
-                        `Buyer: <@${order.discordId}>\nProduct: ${order.productName}\nQuantity: ${order.quantity ?? 1}\nTotal Price: Rp${order.amount.toLocaleString("id-ID")} · QRIS` }],
+                        `Buyer: <@${order.discordId}>\nProduct: ${order.productName}\nQuantity: ${order.quantity ?? 1}\nTotal Price: Rp${order.amount.toLocaleString("id-ID")} · QRIS`,
+                        ...(storefront?.bannerUrl ? { image: { url: storefrontBannerUrl(storefront) } } : {}) }],
                     allowed_mentions: { parse: [] }, nonce: "sale-" + order._id, enforce_nonce: true,
                 }),
             });

@@ -1,8 +1,8 @@
 const { InteractionType, EmbedBuilder } = require("discord.js");
 const mongoose = require("mongoose");
 const { Owner, Admin } = require("../../config/config.json");
-const { COLOR, imageUrl } = require("../../config/configemoji.json");
-const { interactionEmojis } = require("../../config/storefront");
+const { COLOR } = require("../../config/configemoji.json");
+const { interactionEmojis, notificationBannerUrl } = require("../../config/storefront");
 const Balance = require("../../Schema/balance.js");
 const Stock = require("../../Schema/shop.js");
 const Product = require("../../Schema/list.js");
@@ -124,7 +124,7 @@ async function handlePurchase(interaction) {
     const priceLabel = total < baseTotal ? `~~${baseTotal.toFixed(1)}~~ ${total}` : total.toFixed(1);
     const embed = new EmbedBuilder().setTitle("#Order Number: " + orderNumber)
         .setDescription(`${ARROW} Buyer: **<@${interaction.user.id}>**\n${ARROW} Product: **${product.name}**\n${ARROW} Quantity: **${qty}**\n${ARROW} Total Price: **${priceLabel}** ${WL}\n\n**Thanks For Purchasing Our Product** ${Benar}`)
-        .setColor(COLOR).setTimestamp().setImage(imageUrl);
+        .setColor(COLOR).setTimestamp().setImage(await notificationBannerUrl(interaction.guildId));
     await channel.send({ embeds: [embed], allowedMentions: { parse: [] } })
         .catch(() => console.error("[PURCHASE] Testimoni gagal untuk order", orderNumber));
     for (const id of new Set([Owner, ...(Admin || [])].filter(Boolean))) {

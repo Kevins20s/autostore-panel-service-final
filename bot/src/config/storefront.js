@@ -31,8 +31,8 @@ const model1EmojiDefaults = Object.freeze({
 });
 const storefrontModel = storefront => Object.hasOwn(models, storefront?.model) ? models[storefront.model] : models.classic;
 const discordBannerUrl = url => /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/attachments\//.test(url) ? url.split("?")[0] : url;
-const storefrontBannerUrl = storefront => {
-    const value = discordBannerUrl(storefront?.bannerUrl || require("./configemoji.json").imageUrl2);
+const storefrontBannerUrl = (storefront, fallback = require("./configemoji.json").imageUrl2) => {
+    const value = discordBannerUrl(storefront?.bannerUrl || fallback);
     if (!storefront?.bannerUrl || !Number.isSafeInteger(storefront.bannerVersion)) return value;
     try {
         const url = new URL(value);
@@ -43,6 +43,15 @@ const storefrontBannerUrl = storefront => {
         return url.href;
     } catch { return value; }
 };
+
+async function notificationBannerUrl(guildId) {
+    const fallback = require("./configemoji.json").imageUrl;
+    if (!/^\d{17,20}$/.test(guildId || "")) return discordBannerUrl(fallback);
+    try {
+        const storefront = await require("mongoose").connection.collection(collection).findOne({ _id: guildId });
+        return storefrontBannerUrl(storefront, fallback);
+    } catch { return discordBannerUrl(fallback); }
+}
 const modelEmojiFields = {
     [models.classic]: { values: "classicEmojis", source: "classicEmojiSourceGuildId" },
     [models.model1]: { values: "emojis", source: "emojiSourceGuildId" },
@@ -166,4 +175,4 @@ function componentEmoji(value) {
 
 module.exports = { collection, models, buttons, menuId, menuActions, qrisBuyPrefix, qrisSelectId, qrisPagePrefix, storefrontAction, rupiahCredit, emojiDefaults, emojiDefaultsFor, storefrontModel, storefrontBannerUrl, emojiFields,
     customEmojiId, resolveEmojis, resolveStorefrontEmojis, restockDefaultsFor, resolveRestockEmojis,
-    preorderEmojiDefaults, resolvePreorderEmojis, interactionEmojis, componentEmoji, qrisPriceMin, qrisPriceMax, validQrisPrice };
+    preorderEmojiDefaults, resolvePreorderEmojis, interactionEmojis, componentEmoji, notificationBannerUrl, qrisPriceMin, qrisPriceMax, validQrisPrice };

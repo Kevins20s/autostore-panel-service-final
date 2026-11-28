@@ -23,6 +23,8 @@ async function run() {
     const { notificationBannerUrl, storefrontBannerUrl } = module.exports;
     assert.equal(await notificationBannerUrl(guildA), "https://example.com/a.gif?gevra_banner=1");
     assert.equal(await notificationBannerUrl(guildB), "https://example.com/b.gif?gevra_banner=2");
+    const attachment = "https://cdn.discordapp.com/attachments/100/200/banner.gif?ex=ffff&is=abcd&hm=signed";
+    assert.equal(storefrontBannerUrl({ bannerUrl: attachment, bannerVersion: 4 }), attachment, "custom Discord attachment signatures must stay intact");
     rows.get(guildA).bannerVersion = 3;
     assert.equal(await notificationBannerUrl(guildA), "https://example.com/a.gif?gevra_banner=3", "saved banner updates without a restart");
     rows.delete(guildA);

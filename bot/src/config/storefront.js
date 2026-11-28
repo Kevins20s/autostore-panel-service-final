@@ -32,7 +32,7 @@ const model1EmojiDefaults = Object.freeze({
 const storefrontModel = storefront => Object.hasOwn(models, storefront?.model) ? models[storefront.model] : models.classic;
 const discordBannerUrl = url => /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/attachments\//.test(url) ? url.split("?")[0] : url;
 const storefrontBannerUrl = (storefront, fallback = require("./configemoji.json").imageUrl2) => {
-    const value = discordBannerUrl(storefront?.bannerUrl || fallback);
+    const value = storefront?.bannerUrl || discordBannerUrl(fallback);
     if (!storefront?.bannerUrl || !Number.isSafeInteger(storefront.bannerVersion)) return value;
     try {
         const url = new URL(value);

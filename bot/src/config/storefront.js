@@ -31,7 +31,18 @@ const model1EmojiDefaults = Object.freeze({
 });
 const storefrontModel = storefront => Object.hasOwn(models, storefront?.model) ? models[storefront.model] : models.classic;
 const discordBannerUrl = url => /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/attachments\//.test(url) ? url.split("?")[0] : url;
-const storefrontBannerUrl = storefront => discordBannerUrl(storefront?.bannerUrl || require("./configemoji.json").imageUrl2);
+const storefrontBannerUrl = storefront => {
+    const value = discordBannerUrl(storefront?.bannerUrl || require("./configemoji.json").imageUrl2);
+    if (!storefront?.bannerUrl || !Number.isSafeInteger(storefront.bannerVersion)) return value;
+    try {
+        const url = new URL(value);
+        // Discord attachment signatures are handled by Discord itself.
+        if (!["cdn.discordapp.com", "media.discordapp.net"].includes(url.hostname)) {
+            url.searchParams.set("gevra_banner", String(storefront.bannerVersion));
+        }
+        return url.href;
+    } catch { return value; }
+};
 const modelEmojiFields = {
     [models.classic]: { values: "classicEmojis", source: "classicEmojiSourceGuildId" },
     [models.model1]: { values: "emojis", source: "emojiSourceGuildId" },

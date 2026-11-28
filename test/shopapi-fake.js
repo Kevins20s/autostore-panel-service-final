@@ -2,7 +2,7 @@
 // Yang diuji: bentuk respons dan alur kode. Sintaks pipeline MongoDB tetap perlu diuji ke database asli (test/shop.js dengan SHOP_TEST_MONGO).
 const assert = require("assert"), http = require("http"), express = require("express");
 const shopdb = require("../src/shopdb");
-const { emojiDefaults, resolveEmojis, restockDefaultsFor, resolveRestockEmojis, preorderEmojiDefaults, resolvePreorderEmojis, componentEmoji, customEmojiId, menuActions, menuId, storefrontAction } = require("../bot/src/config/storefront");
+const { emojiDefaults, resolveEmojis, restockDefaultsFor, resolveRestockEmojis, preorderEmojiDefaults, resolvePreorderEmojis, componentEmoji, customEmojiId, menuActions, menuId, storefrontAction, storefrontBannerUrl } = require("../bot/src/config/storefront");
 const model1Preset = require("../bot/src/config/model1-emoji-preset.json");
 const model2Preset = require("../bot/src/config/model2-emoji-preset.json");
 
@@ -46,7 +46,11 @@ const cols = {
     preordersettings: { updateOne: async () => ({ matchedCount: 0 }) },
     storefronts: {
         findOne: async ({ _id }) => storefronts.get(_id),
-        updateOne: async ({ _id }, { $set }) => storefronts.set(_id, { ...storefronts.get(_id), ...$set }),
+        updateOne: async ({ _id }, { $set, $unset }) => {
+            const next = { ...storefronts.get(_id), ...$set };
+            for (const key of Object.keys($unset || {})) delete next[key];
+            storefronts.set(_id, next);
+        },
     },
     lists: { findOne: async (f) => ({ code: f.code }), find: () => cur([{ code: "P1", name: "Akun A" }, { code: "P2", name: "Akun B" }, { code: "P3", name: "Akun C", priceIdr: 25000 }]) },
     prices: { find: () => cur([{ code: "P1", price: 1000 }, { code: "P2", price: 2000 }]) }, // P3 belum ada harga
@@ -274,6 +278,23 @@ const srv = http.createServer(app).listen(0, async () => {
             process.env.DISCORD_HOSTED_EMOTE_SOURCE_GUILD_ID = configuredSource;
             delete process.env.HOSTED_PILOT_BINDING;
         }
+        const bannerPath = "/settings/storefront/banner";
+        const banner = "https://images.example.com/banner.gif?size=large";
+        assert.equal((await j("PUT", bannerPath, { guildId: guildB, url: banner })).s, 409);
+        assert.equal((await j("PUT", bannerPath, { guildId: guildA, url: "http://example.com/image.png" })).s, 400);
+        const savedBanner = await j("PUT", bannerPath, { guildId: guildA, url: banner });
+        assert.equal(savedBanner.s, 200);
+        assert.equal(savedBanner.j.url, banner);
+        const previewUrl = new URL(savedBanner.j.previewUrl);
+        assert.equal(previewUrl.searchParams.get("size"), "large");
+        assert.ok(previewUrl.searchParams.get("gevra_banner"));
+        assert.equal((await j("GET", bannerPath)).j.previewUrl, savedBanner.j.previewUrl);
+        assert.equal((await j("GET", bannerPath, null, "B")).j.url, "");
+        assert.notEqual(storefrontBannerUrl({ bannerUrl: banner, bannerVersion: 1 }), storefrontBannerUrl({ bannerUrl: banner, bannerVersion: 2 }));
+        assert.equal((await j("PUT", bannerPath, { guildId: guildA, url: "" })).s, 200);
+        assert.equal((await j("GET", bannerPath)).j.url, "");
+        assert.equal(storefronts.get(guildA).bannerVersion, undefined);
+        console.log("ok  banner: tenant isolation, image refresh version, query preservation, reset");
         console.log("ok  own bot: source emoji gallery, saving, display, permissions, and hosted isolation");
         console.log("ok  emoji Model 1: simpan per server, reset, validasi, dan fallback emoji Discord");
         console.log("\nSemua tes shopapi (tiruan) lulus.");

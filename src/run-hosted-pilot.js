@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fork } = require("node:child_process");
 require("./loadenv").loadEnv();
-const { hostedTenant } = require("./shared-tenants");
+const { hostedTenant, hostedAdminIds } = require("./shared-tenants");
 const { hostedWalletToken } = require("./walletapi");
 
 const statusFile = process.env.DISCORD_HOSTED_PILOT_STATUS_FILE;
@@ -40,7 +40,7 @@ function currentBindings() {
             const tenant = hostedTenant(license, licenses);
             const owner = license.discordLoginId;
             if (!tenant || !/^\d{17,20}$/.test(owner)) continue;
-            bindings.set(tenant.guildId, { ...tenant, owner });
+            bindings.set(tenant.guildId, { ...tenant, owner, adminIds: hostedAdminIds(license) });
         }
         return bindings;
     } catch {
@@ -73,7 +73,7 @@ async function clearCommands(id) {
 }
 
 function bindingKey(binding) {
-    return JSON.stringify([binding.licenseId, binding.dbName, binding.owner]);
+    return JSON.stringify([binding.licenseId, binding.dbName, binding.owner, binding.adminIds]);
 }
 
 function startWorker(binding) {
@@ -87,7 +87,7 @@ function startWorker(binding) {
             CLIENT_ID: clientId,
             MONGO_URL: binding.config.mongoUrl,
             OWNER_ID: owner,
-            ADMIN_IDS: owner,
+            ADMIN_IDS: [owner, ...binding.adminIds].join(","),
             GUILD_ID: guildId,
             PANEL_INTERNAL_URL: "http://127.0.0.1:" + (process.env.PANEL_PORT || process.env.PORT || 8080),
             PANEL_INTERNAL_TOKEN: hostedWalletToken(licenseId, guildId),

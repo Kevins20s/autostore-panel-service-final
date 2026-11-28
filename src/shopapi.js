@@ -8,7 +8,7 @@ const { hostedTenant } = require("./shared-tenants");
 const { changeStorefrontPayment } = require("./storefront-payment");
 const { imageUrl2: defaultBanner } = require("../bot/src/config/configemoji.json");
 const { collection: storefrontCollection, models: storefrontModels, emojiDefaultsFor, storefrontModel, emojiFields,
-    restockDefaultsFor, preorderEmojiDefaults, customEmojiId, validQrisPrice } = require("../bot/src/config/storefront");
+    restockDefaultsFor, preorderEmojiDefaults, customEmojiId, validQrisPrice, storefrontBannerUrl } = require("../bot/src/config/storefront");
 
 const CODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const ID_RE = /^\d{17,20}$/;
@@ -458,7 +458,8 @@ module.exports = function createShopRouter({ valid, decrypt, licenses = () => []
     r.get("/settings/storefront/banner", wrap(async (req, res) => {
         if (!req.shopDiscord.hosted) return fail(res, "Banner ini khusus Bot GevraStore.", 403);
         const storefront = await req.db.collection(storefrontCollection).findOne({ _id: req.shopGuildId });
-        res.json({ guildId: req.shopGuildId, url: storefront?.bannerUrl || "", defaultUrl: defaultBanner });
+        res.json({ guildId: req.shopGuildId, url: storefront?.bannerUrl || "", defaultUrl: defaultBanner,
+            previewUrl: storefrontBannerUrl(storefront) });
     }));
     r.put("/settings/storefront/banner", wrap(async (req, res) => {
         if (!req.shopDiscord.hosted) return fail(res, "Banner ini khusus Bot GevraStore.", 403);
@@ -470,9 +471,10 @@ module.exports = function createShopRouter({ valid, decrypt, licenses = () => []
             try { parsed = new URL(url); } catch { return fail(res, "URL banner tidak valid."); }
             if (parsed.protocol !== "https:" || parsed.username || parsed.password) return fail(res, "Gunakan URL gambar HTTPS publik.");
         }
+        const bannerVersion = Date.now();
         await req.db.collection(storefrontCollection).updateOne({ _id: req.shopGuildId },
-            url ? { $set: { bannerUrl: url } } : { $unset: { bannerUrl: "" } }, { upsert: !!url });
-        res.json({ url });
+            url ? { $set: { bannerUrl: url, bannerVersion } } : { $unset: { bannerUrl: "", bannerVersion: "" } }, { upsert: !!url });
+        res.json({ url, previewUrl: storefrontBannerUrl(url ? { bannerUrl: url, bannerVersion } : null) });
     }));
     r.get("/settings/storefront/emojis", wrap(async (req, res) => {
         const guildId = req.shopGuildId;

@@ -852,6 +852,51 @@ function hostedNicknameEditor(guildId) {
     return form;
 }
 
+function hostedServerEditors(guildId) {
+    const url = "/api/discord-install/admins";
+    const input = h("textarea", { rows: 3, disabled: true, placeholder: "123456789012345678, 234567890123456789" });
+    const status = h("p", { class: "mut", role: "status" });
+    const save = h("button", { type: "submit", class: "pri", disabled: true }, gsLanguage === "en" ? "Save admins" : "Simpan admin");
+    const retry = h("button", { type: "button", hidden: true }, gsLanguage === "en" ? "Retry" : "Coba lagi");
+    const form = h("form", { class: "hosted-bot-setup" },
+        h("h3", {}, gsLanguage === "en" ? "Store admins" : "Admin toko"),
+        field(gsLanguage === "en" ? "Additional Discord admin IDs" : "ID Discord admin tambahan", input,
+            gsLanguage === "en" ? "Separate IDs with commas or new lines. Up to 20 admins for this server. The owner keeps owner-only commands."
+                : "Pisahkan ID dengan koma atau baris baru. Maksimal 20 admin untuk server ini. Perintah khusus owner tetap hanya untuk pemilik."),
+        status, h("div", { class: "hosted-bot-actions" }, save, retry));
+    async function load() {
+        input.disabled = save.disabled = true;
+        retry.hidden = true;
+        try {
+            const result = await api("GET", url);
+            if (result.guildId !== guildId) throw new Error(gsT("Server aktif sudah berubah. Muat ulang halaman."));
+            input.value = result.adminIds.join("\n");
+            status.textContent = "";
+            input.disabled = save.disabled = false;
+        } catch (error) { status.textContent = error.message; retry.hidden = false; }
+    }
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        const adminIds = [...new Set(input.value.split(/[,\s]+/).filter(Boolean))];
+        if (adminIds.length > 20 || adminIds.some(id => !/^\d{17,20}$/.test(id))) {
+            status.textContent = gsLanguage === "en" ? "Enter up to 20 valid Discord user IDs." : "Masukkan maksimal 20 ID pengguna Discord yang valid.";
+            return;
+        }
+        input.disabled = save.disabled = true;
+        try {
+            const result = await api("PUT", url, { guildId, adminIds });
+            input.value = result.adminIds.join("\n");
+            status.textContent = gsLanguage === "en" ? "Admins saved. The bot will reconnect briefly to apply permissions."
+                : "Admin tersimpan. Bot akan tersambung ulang sebentar untuk menerapkan akses.";
+        } catch (error) { status.textContent = error.message; }
+        finally { input.disabled = save.disabled = false; }
+    };
+    retry.onclick = load;
+    load();
+    return h("div", {}, hostedNicknameEditor(guildId), form);
+}
+
 function hostedBotCard(outcome) {
     const content = h("div", { class: "hosted-bot-setup" });
     const connect = h("a", { class: "bot-mode-cta", href: "/api/auth/discord" }, gsT("Hubungkan akun Discord"));
@@ -876,7 +921,7 @@ function hostedBotCard(outcome) {
         content.replaceChildren(h("span", { class: "bot-mode-status" }, gsT("Discord terhubung")),
             h("strong", {}, setup.name || (gsLanguage === "en" ? "Saved server" : "Server tersimpan") + " · " + setup.guildId),
             status, h("div", { class: "hosted-bot-actions" }, manage, stop),
-            setup.enabled && hostedNicknameEditor(setup.guildId));
+            setup.enabled && hostedServerEditors(setup.guildId));
         update();
     }
     content.addEventListener("hosted-status", () => content.onhostedstatus?.());
@@ -903,7 +948,7 @@ function hostedBotCard(outcome) {
                 content.replaceChildren(h("span", { class: "bot-mode-status" }, gsT("Discord terhubung")),
                     h("p", { class: "mut", role: "status" }, gsT(hint)),
                     h("div", { class: "hosted-bot-actions" }, load),
-                    setup?.enabled && hostedNicknameEditor(setup.guildId));
+                    setup?.enabled && hostedServerEditors(setup.guildId));
                 return;
             }
             load.textContent = gsT("Cek pemasangan bot");
@@ -927,7 +972,7 @@ function hostedBotCard(outcome) {
                 const { server, active } = updateStatus();
                 nickname.hidden = !active || !server.installed;
                 nickname.replaceChildren();
-                if (!nickname.hidden) nickname.append(hostedNicknameEditor(server.id));
+                if (!nickname.hidden) nickname.append(hostedServerEditors(server.id));
                 if (!server.installed) {
                     const invite = h("a", {
                         class: "bot-mode-cta", href: server.invite, target: "_blank", rel: "noopener",
@@ -1613,7 +1658,7 @@ async function storeCustomBanner() {
         const preview = h("div", { class: "catalog-banner-preview" });
         const message = h("p", { class: "mut", role: "status" });
         const draw = () => {
-            const value = input.value.trim() || settings.defaultUrl;
+            const value = input.value.trim() === settings.url ? settings.previewUrl || settings.defaultUrl : input.value.trim() || settings.defaultUrl;
             let url;
             try { url = new URL(value); } catch { url = null; }
             preview.replaceChildren();
@@ -1629,6 +1674,7 @@ async function storeCustomBanner() {
             save.disabled = reset.disabled = true;
             try {
                 const result = await api("PUT", endpoint, { guildId: settings.guildId, url });
+                Object.assign(settings, result);
                 input.value = result.url;
                 draw();
                 message.textContent = gsT("Banner tersimpan. Katalog Discord berubah pada pembaruan berikutnya.");

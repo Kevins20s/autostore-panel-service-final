@@ -45,7 +45,8 @@ function captureRoutes() {
 
 async function testRouting() {
     const { app, invoke } = captureRoutes();
-    require("../src/discord-login")(app, { buyer() {}, valid, save() {}, licenses });
+    let rejectSave = false;
+    require("../src/discord-login")(app, { buyer() {}, valid, save() { if (rejectSave) throw new Error("test save failure"); }, licenses });
     const originalFetch = global.fetch;
     const managedGuilds = [
         { id: guildA, name: "Guild A", owner: true }, { id: guildB, name: "Guild B", owner: true },
@@ -129,6 +130,24 @@ async function testRouting() {
         b.hostedBot.enabled = false;
         assert.equal((await setNickname(b, guildB, "Bot nonaktif")).statusCode, 409);
         b.hostedBot.enabled = true;
+        const adminsUrl = "/api/discord-install/admins";
+        const staff = "100000000000000020";
+        const setAdmins = (lic, guildId, adminIds) => invoke("put", adminsUrl, { lic, body: { guildId, adminIds } });
+        assert.equal((await setAdmins(a, guildB, [staff])).statusCode, 409);
+        for (const ids of [["invalid"], [123456789012345678], "123", Array(21).fill(staff)]) {
+            assert.equal((await setAdmins(a, guildA, ids)).statusCode, 400);
+        }
+        assert.deepEqual((await setAdmins(a, guildA, [owner, staff, staff])).value.adminIds, [staff]);
+        assert.deepEqual((await invoke("get", adminsUrl, { lic: b })).value.adminIds, []);
+        rejectSave = true;
+        assert.equal((await setAdmins(a, guildA, [])).statusCode, 500);
+        assert.deepEqual(a.hostedBot.adminIds, [staff], "failed save restores previous admin access");
+        rejectSave = false;
+        assert.equal((await invoke("put", "/api/discord-install/setup", { lic: a, body: { guildId: guildA, enabled: false } })).statusCode, 200);
+        assert.equal((await bind(a, guildA)).statusCode, 200);
+        assert.deepEqual(a.hostedBot.adminIds, [staff], "stop/start keeps admins for the same server");
+        assert.equal((await setAdmins(a, guildA, [])).statusCode, 200);
+        assert.deepEqual(a.hostedBot.adminIds, [], "admins can be removed without removing the owner");
         discordGuilds = [managedGuilds[0]];
         assert.equal((await list(b)).value.emptyReason, "already_claimed");
     } finally { global.fetch = originalFetch; }
@@ -235,7 +254,21 @@ function testWorkerLifecycle() {
     for (const { child } of workers.values()) child.emit("message", { online: true });
     queue.shift()();
     assert.deepEqual(status.bindings, { [guildA]: a.id, [guildB]: b.id });
+    const workerB = workers.get(guildB).child;
+    const previousA = workers.get(guildA).child;
+    data.licenses[0].hostedBot.adminIds = ["100000000000000020"];
+    time += 6000;
+    queue.shift()();
+    assert.equal(previousA.killed, true);
+    assert.equal(workers.get(guildA).env.ADMIN_IDS, owner + ",100000000000000020");
+    assert.equal(workers.get(guildB).child, workerB, "changing A's admins does not restart B");
+    data.licenses[0].hostedBot.adminIds = [];
+    time += 6000;
+    queue.shift()();
+    assert.equal(workers.get(guildA).env.ADMIN_IDS, owner, "removed admin loses access after worker reconciliation");
+    workers.get(guildA).child.emit("message", { online: true });
     data.licenses[0].hostedBot.enabled = false;
+    workerB.emit("message", { online: true });
     queue.shift()();
     assert.equal(workers.get(guildA).child.killed, true);
     assert.equal(workers.get(guildB).child.killed, undefined);

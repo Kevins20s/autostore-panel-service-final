@@ -106,6 +106,12 @@ function hostedTenant(license, licenses = [], env = process.env) {
         config: { mongoUrl: env.DISCORD_CATALOG_PILOT_MONGO_URL } };
 }
 
+function hostedAdminIds(license) {
+    const ids = license?.hostedBot?.adminIds;
+    return [...new Set((Array.isArray(ids) ? ids : []).filter(id =>
+        typeof id === "string" && DISCORD_ID.test(id) && id !== license.discordLoginId))].slice(0, 20).sort();
+}
+
 function pilotTenant(license, env = process.env) {
     if (license?.id !== env.DISCORD_HOSTED_PILOT_LICENSE_ID) return null;
     const tenant = hostedTenant(license, [], env);
@@ -113,4 +119,4 @@ function pilotTenant(license, env = process.env) {
 }
 
 module.exports = { buildTenantRegistry, tenantForGuild, productOf, hostedDbName, pilotTenant,
-    eligibleHostedLicense, eligibleHostedGuild, hostedGuildClaimed, hostedTenant };
+    eligibleHostedLicense, eligibleHostedGuild, hostedGuildClaimed, hostedTenant, hostedAdminIds };

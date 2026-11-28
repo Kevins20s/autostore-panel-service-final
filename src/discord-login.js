@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const auth = require("./auth");
 const { encrypt, decrypt } = require("./crypto");
-const { eligibleHostedLicense, eligibleHostedGuild, hostedGuildClaimed, hostedTenant } = require("./shared-tenants");
+const { eligibleHostedLicense, eligibleHostedGuild, hostedGuildClaimed, hostedTenant, hostedAdminIds } = require("./shared-tenants");
 
 const FLOW = "gs_discord_flow";
 const MAX_AGE = 10 * 60 * 1000;
@@ -154,13 +154,41 @@ module.exports = function registerDiscordLogin(app, { buyer, valid, save, licens
             if (nicknameWrites.has(guildId) || nicknameWrites.has(previous?.guildId)) {
                 return res.status(409).json({ error: "Nama bot sedang disimpan. Coba lagi sebentar." });
             }
-            license.hostedBot = { guildId, enabled: running, ...(name ? { name } : {}) };
+            const adminIds = previous?.guildId === guildId ? hostedAdminIds(license) : [];
+            license.hostedBot = { guildId, enabled: running, ...(name ? { name } : {}), adminIds };
             try { save(); }
             catch (error) { license.hostedBot = previous; throw error; }
             res.json({ setup: statusFor(license) });
         } catch {
             res.status(502).json({ error: "Pengaturan bot belum bisa disimpan. Coba lagi." });
         }
+    });
+
+    app.get("/api/discord-install/admins", noStore, buyer, (req, res) => {
+        if (!canActivate || !eligible(req.lic)) return res.sendStatus(403);
+        const tenant = hostedTenant(req.lic, licenses());
+        if (!tenant) return res.status(409).json({ error: "Aktifkan bot GevraStore di server terlebih dahulu." });
+        res.json({ guildId: tenant.guildId, ownerId: req.lic.discordLoginId, adminIds: hostedAdminIds(req.lic) });
+    });
+
+    app.put("/api/discord-install/admins", noStore, buyer, (req, res) => {
+        if (!canActivate || !eligible(req.lic)) return res.sendStatus(403);
+        const tenant = hostedTenant(req.lic, licenses());
+        const { guildId, adminIds } = req.body || {};
+        if (!tenant || tenant.guildId !== guildId) return res.status(409).json({ error: "Server aktif sudah berubah. Muat ulang halaman." });
+        if (!Array.isArray(adminIds) || adminIds.length > 20 || !adminIds.every(id => typeof id === "string" && DISCORD_ID.test(id))) {
+            return res.status(400).json({ error: "Masukkan maksimal 20 ID Discord yang valid." });
+        }
+        const license = req.lic;
+        const previous = license.hostedBot;
+        license.hostedBot = { ...previous, adminIds };
+        license.hostedBot.adminIds = hostedAdminIds(license);
+        try { save(); }
+        catch {
+            license.hostedBot = previous;
+            return res.status(500).json({ error: "Admin belum bisa disimpan. Coba lagi." });
+        }
+        res.json({ guildId, ownerId: license.discordLoginId, adminIds: hostedAdminIds(license) });
     });
 
     async function discordNickname(guildId, nickname) {

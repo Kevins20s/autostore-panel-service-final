@@ -14,6 +14,7 @@ if (process.env.DNS_SERVERS) {
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
+const { spawn } = require("child_process");
 const { createBackup } = require("./src/backup");
 const { createStore } = require("./src/store");
 const { encrypt, decrypt, sha256 } = require("./src/crypto");
@@ -43,6 +44,11 @@ require("./src/crypto").encrypt({});
 
 const fs = require("fs");
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, "data.json");
+// The hosted bot worker shares the panel's persistent volume and license file.
+// Keep its heartbeat beside DATA_FILE unless an explicit path was configured.
+if (!process.env.DISCORD_HOSTED_PILOT_STATUS_FILE) {
+    process.env.DISCORD_HOSTED_PILOT_STATUS_FILE = path.join(path.dirname(DATA_FILE), "hosted-pilot-status.json");
+}
 const store = createStore(DATA_FILE);
 const backup = createBackup({ file: DATA_FILE, url: process.env.BACKUP_WEBHOOK_URL });
 const runner = new Runner(
@@ -591,14 +597,47 @@ process.on("unhandledRejection", (e) => console.error("[PANEL] unhandledRejectio
 process.on("uncaughtException", (e) => console.error("[PANEL] uncaughtException:", e));
 
 let closing = false;
+let hostedWorker = null;
+let hostedWorkerRestart = null;
+function startHostedWorker() {
+    const required = ["DISCORD_CATALOG_PILOT_TOKEN", "DISCORD_CATALOG_PILOT_MONGO_URL", "DISCORD_HOSTED_BOT_CLIENT_ID"];
+    const missing = required.filter((key) => !process.env[key]);
+    if (missing.length) {
+        console.log(`[HOSTED] Bot bersama belum dijalankan; variabel belum lengkap: ${missing.join(", ")}`);
+        return;
+    }
+    hostedWorker = spawn(process.execPath, [path.join(__dirname, "src", "run-hosted-pilot.js")], {
+        cwd: __dirname,
+        env: process.env,
+        stdio: "inherit",
+    });
+    hostedWorker.on("error", (e) => console.error("[HOSTED] Gagal menjalankan bot bersama:", e.code || e.name));
+    hostedWorker.on("exit", (code, signal) => {
+        hostedWorker = null;
+        if (closing) return;
+        console.error(`[HOSTED] Proses bot bersama berhenti (kode ${code ?? "-"}, sinyal ${signal ?? "-"}); mencoba lagi 10 detik lagi.`);
+        hostedWorkerRestart = setTimeout(startHostedWorker, 10000);
+        hostedWorkerRestart.unref();
+    });
+    console.log("[HOSTED] Menjalankan proses bot bersama di layanan panel.");
+}
+startHostedWorker();
+
 async function shutdown() {
     if (closing) return;
     closing = true;
+    clearTimeout(hostedWorkerRestart);
     setTimeout(() => process.exit(1), 10000).unref();
     server.close();
-    try { await Promise.all(licenses().map((l) => runner.stop(l.id))); } catch (e) { console.error(e); }
+    const stopHostedWorker = hostedWorker && new Promise((resolve) => {
+        const timeout = setTimeout(() => hostedWorker?.kill("SIGKILL"), 5000);
+        hostedWorker.once("exit", () => { clearTimeout(timeout); resolve(); });
+        hostedWorker.kill("SIGTERM");
+    });
+    try { await Promise.all([Promise.all(licenses().map((l) => runner.stop(l.id))), stopHostedWorker]); } catch (e) { console.error(e); }
     await walletDb.close();
     process.exit(0);
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+

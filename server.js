@@ -135,6 +135,14 @@ function usesHostedBotIdentity(config) {
         (process.env.DISCORD_CATALOG_PILOT_TOKEN && config.botToken === process.env.DISCORD_CATALOG_PILOT_TOKEN));
 }
 
+// If the previous MASTER_KEY is unavailable, keep the buyer dashboard usable
+// so the buyer can enter fresh credentials without touching their shop database.
+function readLicenseConfig(license) {
+    if (!license?.config) return { value: {}, readable: true };
+    try { return { value: decrypt(license.config), readable: true }; }
+    catch { return { value: {}, readable: false }; }
+}
+
 function reconcile(l) {
     let config;
     if (l.runMode !== "central" && l.desired === "running" && valid(l) && l.config) {
@@ -297,7 +305,8 @@ app.post("/api/logout", (req, res) => { auth.clearSession(res); discordLogin.cle
 
 app.get("/api/me", buyer, (req, res) => {
     const l = req.lic;
-    const c = l.config ? decrypt(l.config) : {};
+    const savedConfig = readLicenseConfig(l);
+    const c = savedConfig.value;
     const base = process.env.PUBLIC_URL || `${req.protocol}://${req.get("host")}`;
     res.json({
         buyer: l.buyer, type: l.type || "autostore", keyPrefix: l.keyPrefix,
@@ -309,6 +318,7 @@ app.get("/api/me", buyer, (req, res) => {
         hostedBot: discordLogin.eligible(l) ? discordLogin.statusFor(l) : null,
         webhookUrl: `${base}/hook/${l.id}`,
         walletEnabled: !!wallet, autoAvailable: autoko.enabled, paymentMode: l.paymentMode === "auto" ? "auto" : "manual",
+        configNeedsReset: !savedConfig.readable,
         config: {
             clientId: c.clientId || "", ownerId: c.ownerId || "", adminIds: c.adminIds || "",
             guildId: c.guildId || "", paymentUrl: c.paymentUrl || "",
@@ -321,7 +331,7 @@ app.get("/api/me", buyer, (req, res) => {
 
 app.put("/api/config", buyer, ownBotOnly, wrap(async (req, res) => {
     const l = req.lic;
-    const cur = l.config ? decrypt(l.config) : {};
+    const cur = readLicenseConfig(l).value;
     const next = { ...cur };
     for (const k of FIELDS) {
         if (typeof req.body?.[k] !== "string") continue;
@@ -351,7 +361,9 @@ const botAction = (action) => wrap(async (req, res) => {
     if (action !== "stop") {
         if (!valid(l)) return res.status(403).json({ error: "Key sudah habis atau dicabut." });
         if (!l.config) return res.status(400).json({ error: "Isi pengaturan dulu sebelum menjalankan bot." });
-        if (usesHostedBotIdentity(decrypt(l.config))) return res.status(400).json({ error: "Pilih Bot GevraStore untuk memakai bot hosting." });
+        const savedConfig = readLicenseConfig(l);
+        if (!savedConfig.readable) return res.status(400).json({ error: "Pengaturan lama tidak bisa dibuka. Isi ulang Bot & Server lalu simpan sebelum menjalankan bot." });
+        if (usesHostedBotIdentity(savedConfig.value)) return res.status(400).json({ error: "Pilih Bot GevraStore untuk memakai bot hosting." });
     }
     if (action === "stop") { l.desired = "stopped"; await runner.stop(l.id); }
     if (action === "restart" || runner.status(l.id) === "crashed") { await runner.stop(l.id); }
@@ -430,7 +442,7 @@ function emojiConfig(l) {
     const isService = l.type === "service";
     const defaults = isService ? SERVICE_EMOJI_DEFAULTS : AUTOSTORE_EMOJI_DEFAULTS;
     const fieldName = isService ? "serviceEmojis" : "emojis";
-    const cur = l.config ? decrypt(l.config) : {};
+    const cur = readLicenseConfig(l).value;
     return { isService, defaults, fieldName, cur, emojis: { ...defaults, ...(cur[fieldName] || {}) } };
 }
 

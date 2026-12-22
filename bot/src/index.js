@@ -90,6 +90,15 @@ const mongoReady = mongoose
 client.once("ready", () => {
     mongoReady.then(() => require("./slashCommands/information/startrealtime").resumeRealtime(client))
         .catch(error => console.error("[STOREFRONT] Gagal memulihkan katalog:", error.code || error.name));
+
+    const { refreshLeaderboard } = require("./utils/leaderboard.js");
+    const runLeaderboardRefresh = () => {
+        if (hostedBinding && !hostedActive()) return;
+        if (!client.isReady() || mongoose.connection.readyState !== 1) return;
+        refreshLeaderboard(client).catch(error => console.error("[LEADERBOARD] Gagal memperbarui:", error.code || error.name || error.message));
+    };
+    mongoReady.then(() => runLeaderboardRefresh()).catch(() => {});
+    setInterval(runLeaderboardRefresh, 5 * 60 * 1000).unref();
 });
 
 const { startWebhookServer } = require("./webhookServer.js");

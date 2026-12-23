@@ -9,6 +9,8 @@ const schema = new Schema({
     MessageID: String,
     QrisImageChannelId: String,
     QrisImageMessageId: String,
+    ChannelLeaderboard: String,
+    LeaderboardMessageId: String,
 });
 
 const setchannel = model("setchannel", schema)
